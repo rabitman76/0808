@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>오늘의 할 일</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+</head>
+<body class="relative min-h-screen flex items-center justify-center p-4 bg-cover bg-center bg-no-repeat bg-fixed" style="background-image: url('todo.png');">
+
+  <!-- 배경 어둡게 처리하는 오버레이 (카드 가독성 확보) -->
+  <div class="fixed inset-0 bg-black/35 backdrop-blur-[2px] -z-10"></div>
+
+  <!-- 메인 할 일 카드 (글래스모피즘 효과 적용) -->
+  <div class="w-full max-w-md bg-white/85 backdrop-blur-md rounded-2xl shadow-2xl border border-white/40 overflow-hidden">
+    
+    <!-- 헤더 영역 -->
+    <header class="bg-gradient-to-r from-indigo-600/90 to-violet-600/90 px-6 py-7 text-white backdrop-blur-sm">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight">오늘의 할 일</h1>
+          <p id="current-date" class="text-indigo-100 text-sm mt-1"></p>
+        </div>
+        <div class="bg-white/20 backdrop-blur-md px-3 py-1.5 rounded-full text-xs font-semibold tracking-wide border border-white/20 shadow-sm">
+          <span id="completed-count">0</span> / <span id="total-count">0</span> 완료
+        </div>
+      </div>
+    </header>
+
+    <div class="p-6 space-y-5">
+      <!-- 입력 폼 -->
+      <form id="todo-form" class="flex gap-2">
+        <div class="relative flex-1">
+          <input 
+            type="text" 
+            id="todo-input" 
+            placeholder="새로운 할 일을 입력하세요..." 
+            class="w-full pl-4 pr-4 py-3 rounded-xl border border-slate-200/80 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition text-sm bg-white/70 focus:bg-white placeholder-slate-400 shadow-inner"
+            required
+            autocomplete="off"
+          >
+        </div>
+        <button 
+          type="submit" 
+          class="bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white px-5 py-3 rounded-xl font-medium text-sm flex items-center gap-1.5 transition-all shadow-md shadow-indigo-500/20"
+        >
+          <i class="ph ph-plus-bold"></i>
+          추가
+        </button>
+      </form>
+
+      <!-- 할 일 목록 리스트 -->
+      <div class="space-y-2 max-h-80 overflow-y-auto pr-1" id="todo-list">
+        <!-- 동적으로 할 일 항목이 들어가는 영역 -->
+      </div>
+
+      <!-- 빈 목록 안내 (할 일이 없을 때 표시) -->
+      <div id="empty-state" class="hidden text-center py-8 text-slate-500 space-y-2">
+        <i class="ph ph-clipboard-text text-4xl block mx-auto text-slate-400"></i>
+        <p class="text-sm">등록된 할 일이 없습니다.<br>새로운 일정을 추가해 보세요!</p>
+      </div>
+    </div>
+
+    <!-- 하단 상태 바 -->
+    <footer class="bg-slate-50/70 backdrop-blur-sm px-6 py-3.5 border-t border-slate-200/50 flex items-center justify-between text-xs text-slate-500">
+      <span>브라우저에 자동 저장됩니다</span>
+      <button id="clear-completed" class="hover:text-red-500 transition font-medium">완료 항목 일괄 삭제</button>
+    </footer>
+
+  </div>
+
+  <script>
+    // 날짜 표시
+    const today = new Date();
+    const options = { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' };
+    document.getElementById('current-date').textContent = today.toLocaleDateString('ko-KR', options);
+
+    // 요소 선택
+    const todoForm = document.getElementById('todo-form');
+    const todoInput = document.getElementById('todo-input');
+    const todoList = document.getElementById('todo-list');
+    const emptyState = document.getElementById('empty-state');
+    const totalCountEl = document.getElementById('total-count');
+    const completedCountEl = document.getElementById('completed-count');
+    const clearCompletedBtn = document.getElementById('clear-completed');
+
+    // LocalStorage에서 데이터 불러오기
+    let todos = JSON.parse(localStorage.getItem('my_todos_data')) || [];
+
+    // LocalStorage 저장 함수
+    function saveTodos() {
+      localStorage.setItem('my_todos_data', JSON.stringify(todos));
+    }
+
+    // 통계 및 뷰 업데이트
+    function updateStats() {
+      const total = todos.length;
+      const completed = todos.filter(t => t.completed).length;
+
+      totalCountEl.textContent = total;
+      completedCountEl.textContent = completed;
+
+      if (total === 0) {
+        emptyState.classList.remove('hidden');
+      } else {
+        emptyState.classList.add('hidden');
+      }
+    }
+
+    // 목록 렌더링 함수
+    function renderTodos() {
+      todoList.innerHTML = '';
+
+      todos.forEach((todo) => {
+        const item = document.createElement('div');
+        item.className = `group flex items-center justify-between p-3.5 rounded-xl border transition-all duration-200 ${
+          todo.completed 
+            ? 'bg-slate-100/50 border-slate-200/40 opacity-60' 
+            : 'bg-white/80 border-slate-200/60 hover:border-indigo-300 hover:bg-white shadow-sm'
+        }`;
+
+        item.innerHTML = `
+          <div class="flex items-center gap-3 flex-1 overflow-hidden cursor-pointer" onclick="toggleTodo(${todo.id})">
+            <button class="w-5 h-5 rounded-md flex items-center justify-center transition border ${
+              todo.completed 
+                ? 'bg-indigo-600 border-indigo-600 text-white' 
+                : 'border-slate-300 hover:border-indigo-400 bg-white'
+            }">
+              ${todo.completed ? '<i class="ph ph-check-bold text-xs"></i>' : ''}
+            </button>
+            <span class="text-sm truncate select-none ${
+              todo.completed ? 'line-through text-slate-400' : 'text-slate-700 font-medium'
+            }">
+              ${escapeHtml(todo.text)}
+            </span>
+          </div>
+          <button 
+            onclick="deleteTodo(${todo.id})" 
+            class="text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition p-1"
+            title="삭제"
+          >
+            <i class="ph ph-trash text-base"></i>
+          </button>
+        `;
+
+        todoList.appendChild(item);
+      });
+
+      updateStats();
+    }
+
+    // XSS 방지용 문자열 이스케이프
+    function escapeHtml(string) {
+      const div = document.createElement('div');
+      div.textContent = string;
+      return div.innerHTML;
+    }
+
+    // 할 일 추가
+    todoForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = todoInput.value.trim();
+      if (!text) return;
+
+      const newTodo = {
+        id: Date.now(),
+        text: text,
+        completed: false
+      };
+
+      todos.unshift(newTodo);
+      saveTodos();
+      renderTodos();
+
+      todoInput.value = '';
+      todoInput.focus();
+    });
+
+    // 상태 토글 (완료 / 미완료)
+    window.toggleTodo = function(id) {
+      todos = todos.map(todo => {
+        if (todo.id === id) {
+          return { ...todo, completed: !todo.completed };
+        }
+        return todo;
+      });
+      saveTodos();
+      renderTodos();
+    };
+
+    // 할 일 단일 삭제
+    window.deleteTodo = function(id) {
+      todos = todos.filter(todo => todo.id !== id);
+      saveTodos();
+      renderTodos();
+    };
+
+    // 완료 항목 일괄 삭제
+    clearCompletedBtn.addEventListener('click', () => {
+      if (todos.some(t => t.completed)) {
+        todos = todos.filter(t => !t.completed);
+        saveTodos();
+        renderTodos();
+      }
+    });
+
+    // 초기 실행
+    renderTodos();
+  </script>
+</body>
+</html>
